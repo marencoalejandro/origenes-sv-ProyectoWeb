@@ -93,7 +93,6 @@ Cada módulo del backend sigue esa misma separación, de modo que la lógica de 
 ├── frontend/                     SPA (React + Vite)
 │   ├── package.json
 │   ├── .env.example
-│   ├── GUIA_COMPONENTES_FRONTEND.md
 │   ├── public/
 │   └── src/
 │       ├── main.jsx · App.jsx    arranque y enrutado (carga diferida)
@@ -112,7 +111,10 @@ Cada módulo del backend sigue esa misma separación, de modo que la lógica de 
 │   ├── migrations/               cambios incrementales (AAAAMMDD_NN_nombre.sql)
 │   └── diagnosticos/             consultas de apoyo (CCF históricos)
 └── docs/
-    └── contratos-api.md          contratos de la API (rutas, entradas y salidas)
+    └── DECLARACION_IA.md          
+    └── Manual de usuario.pdf          
+    └── Paper IEEE Origenes SV.pdf      
+    └── Reporte tecnico Origenes SV.pdf          
 ```
 
 ---
@@ -442,7 +444,6 @@ La ruta de inicio depende del rol; la administración central entra por Inventar
 
 ### Módulos y rutas
 
-Todas las rutas cuelgan de `API_PREFIX` (`/api/v1`). El detalle completo de entradas, salidas y errores está en [`docs/contratos-api.md`](docs/contratos-api.md).
 
 | Módulo | Rutas principales |
 |---|---|
@@ -488,7 +489,7 @@ Aplicación de una sola página con **carga diferida por ruta** (`React.lazy`) y
 - **`src/auth/access.js`**: fuente única de las reglas de acceso; el menú lateral, las rutas protegidas y la redirección posterior al login consultan las mismas secciones.
 - **`src/context/`**: `AuthContext` (sesión) y `ProtectedRoute`.
 - **`src/pages/Caja/CajaProvider.jsx`**: comparte el turno abierto entre las pantallas de caja.
-- **`src/components/ui/`**: biblioteca de componentes reutilizables (`Button`, `Field`, `Modal`, `DataTable`, `MaskedInput`, `BranchSelect`, `MetricCard`, `Feedback`…). Ver [`frontend/GUIA_COMPONENTES_FRONTEND.md`](frontend/GUIA_COMPONENTES_FRONTEND.md).
+- **`src/components/ui/`**: biblioteca de componentes reutilizables (`Button`, `Field`, `Modal`, `DataTable`, `MaskedInput`, `BranchSelect`, `MetricCard`, `Feedback`…).
 - **`MaskedInput`**: máscaras para DUI, NIT, NRC y teléfono salvadoreños.
 - **Estilos**: Tailwind CSS 4 con tipografía **Oxygen** (licencia OFL incluida en `src/assets/fonts/oxygen/`).
 
@@ -634,8 +635,10 @@ Las pruebas de integración usan una base PostgreSQL real (`DB_NAME_TEST`, debe 
 
 ## Documentación relacionada
 
-- [`docs/contratos-api.md`](docs/contratos-api.md): contratos completos del API (rutas, cuerpos, respuestas y errores).
-- [`backend/.env.example`](backend/.env.example) · [`frontend/.env.example`](frontend/.env.example): plantillas de configuración.
+- [`DECLARACION_IA.md`](docs/DECLARACION_IA.md): declaración sobre el uso de inteligencia artificial.
+- [`Manual de usuario.pdf`](docs/Manual%20de%20usuario.pdf): guía de uso para usuarios del sistema.
+- [`Paper IEEE Origenes SV.pdf`](docs/Paper%20IEEE%20Origenes%20SV.pdf): paper académico con formato IEEE.
+- [`Reporte tecnico Origenes SV.pdf`](docs/Reporte%20tecnico%20Origenes%20SV.pdf): reporte técnico del proyecto.
 
 ---
 
@@ -649,3 +652,9 @@ Las pruebas de integración usan una base PostgreSQL real (`DB_NAME_TEST`, debe 
 | Siempre responde `401` o `403` en `POST`/`PUT` | Sin cookies o sin `X-CSRF-Token`: usar la instancia `api/axios.js` y comprobar que frontend y API comparten dominio, o configurar `COOKIE_SAMESITE=none` con `COOKIE_SECURE=true` y HTTPS. |
 | `npm test` se niega a ejecutarse | `DB_NAME_TEST` debe contener «test» (por seguridad, esa base se borra en cada corrida). |
 | `429` al iniciar sesión | Se superó el límite de intentos de inicio de sesión (ventana de 15 minutos); esperar. |
+
+---
+
+## Documentos oficiales
+
+
