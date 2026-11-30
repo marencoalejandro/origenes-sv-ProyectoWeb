@@ -127,45 +127,232 @@ Cada módulo del backend sigue esa misma separación, de modo que la lógica de 
 
 ## Puesta en marcha
 
-### 1. Crear el rol de PostgreSQL (una sola vez)
+### 1. Configurar PostgreSQL en Docker
 
-En `psql`, con un usuario administrador:
+El proyecto utiliza PostgreSQL ejecutándose dentro de un contenedor
+Docker.
 
-```sql
-CREATE ROLE origenes_app LOGIN PASSWORD 'una-contraseña-larga' CREATEDB;
+En este caso, el contenedor se llama `origenes-postgres` y utiliza los
+siguientes datos de conexión:
+
+  Parámetro                   Valor
+  --------------------------- --------------------
+  Contenedor                  `origenes-postgres`
+  Usuario administrador       `postgres`
+  Contraseña administrador    `origenes1234`
+  Host                        `localhost`
+  Puerto                      `5432`
+  Puerto interno PostgreSQL   `5432`
+
+Verificar que el contenedor esté ejecutándose:
+
+``` powershell
+docker ps
 ```
 
-El permiso `CREATEDB` permite que los scripts creen la base de datos de la aplicación y la de pruebas.
+Comprobar el puerto configurado:
 
-### 2. Backend
+``` powershell
+docker port origenes-postgres
+```
 
-```powershell
+Para acceder a PostgreSQL como administrador:
+
+``` powershell
+docker exec -it origenes-postgres psql -U postgres
+```
+
+### 2. Crear el rol de PostgreSQL (una sola vez)
+
+Dentro de `psql`, ejecutar los siguientes comandos para crear el usuario
+que utilizará el backend:
+
+``` sql
+CREATE ROLE origenes_app LOGIN PASSWORD 'postgres' CREATEDB;
+```
+
+El permiso `CREATEDB` permite que los scripts creen la base de datos de
+la aplicación y la de pruebas.
+
+Si el usuario ya existe y solamente se necesita actualizar su contraseña
+o permisos, ejecutar:
+
+``` sql
+ALTER ROLE origenes_app WITH PASSWORD 'postgres';
+ALTER ROLE origenes_app CREATEDB;
+```
+
+Para comprobar que el usuario se creó correctamente:
+
+``` sql
+\\du
+```
+
+Salir de PostgreSQL:
+
+``` sql
+\\q
+```
+
+**Importante:** La contraseña configurada para `origenes_app` debe
+coincidir con el valor de `DB_PASSWORD` en el archivo `.env` del
+backend.
+
+### 3. Configurar y ejecutar el Backend
+
+Desde la carpeta raíz del proyecto, ingresar al backend:
+
+``` powershell
 cd backend
-copy .env.example .env     # completar DB_PASSWORD, JWT_SECRET y CSRF_SECRET
-npm install
-npm run db:setup           # crea la BD, instala el esquema y aplica migraciones
-npm run db:reset           # opcional: carga los datos de demostración (borra los datos actuales)
-npm run dev                # API en http://localhost:3000/api/v1
 ```
 
-Para generar cada secreto (`JWT_SECRET` y `CSRF_SECRET`, distintos entre sí):
+Crear el archivo de variables de entorno:
 
-```powershell
+``` powershell
+copy .env.example .env
+```
+
+Abrir el archivo `backend/.env` y configurar los datos de conexión:
+
+``` env
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=restaurante_sv
+DB_USER=origenes_app
+DB_PASSWORD=postgres
+DB_SSL=false
+DB_TIMEZONE=America/El_Salvador
+
+# Base que utiliza npm test. Se borra y recrea en cada ejecución.
+DB_NAME_TEST=origenes_test
+```
+
+Completar también las variables `JWT_SECRET` y `CSRF_SECRET` con claves
+seguras y diferentes entre sí.
+
+Para generar cada secreto:
+
+``` powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-### 3. Frontend
+Instalar las dependencias:
 
-```powershell
-cd frontend
-copy .env.example .env     # VITE_API_URL=http://localhost:3000/api/v1
+``` powershell
 npm install
-npm run dev                # http://localhost:5173
 ```
 
-Abrir `http://localhost:5173` e iniciar sesión con un [usuario de demostración](#usuarios-de-demostración).
+Crear la base de datos, instalar el esquema y aplicar las migraciones:
 
----
+``` powershell
+npm run db:setup
+```
+
+Opcionalmente, cargar los datos de demostración:
+
+``` powershell
+npm run db:reset
+```
+
+**Advertencia:** Este comando borra los datos actuales de la base de
+datos antes de cargar los datos de demostración.
+
+Iniciar el servidor:
+
+``` powershell
+npm run dev
+```
+
+La API estará disponible en:
+
+`http://localhost:3000/api/v1`
+
+### 4. Configurar y ejecutar el Frontend
+
+Desde la carpeta raíz del proyecto, ingresar al frontend:
+
+``` powershell
+cd frontend
+```
+
+Crear el archivo de variables de entorno:
+
+``` powershell
+copy .env.example .env
+```
+
+Configurar el archivo `frontend/.env`:
+
+``` env
+VITE_API_URL=http://localhost:3000/api/v1
+```
+
+Instalar las dependencias:
+
+``` powershell
+npm install
+```
+
+Iniciar el servidor de desarrollo:
+
+``` powershell
+npm run dev
+```
+
+El frontend estará disponible en:
+
+`http://localhost:5173`
+
+### 5. Acceder al sistema
+
+Abrir en el navegador:
+
+`http://localhost:5173`
+
+Iniciar sesión utilizando un [usuario de
+demostración](#usuarios-de-demostración).
+
+### 6. Solución de problemas de conexión con PostgreSQL
+
+Si aparece un error de autenticación como:
+
+``` text
+Error: la autenticación password falló para el usuario "origenes_app"
+```
+
+Comprobar lo siguiente:
+
+1.  Que el contenedor `origenes-postgres` esté ejecutándose.
+2.  Que el puerto configurado en `backend/.env` sea `5432`.
+3.  Que el usuario `origenes_app` exista en PostgreSQL.
+4.  Que la contraseña de `origenes_app` coincida con `DB_PASSWORD`.
+5.  Que el usuario tenga el permiso `CREATEDB`.
+
+Para actualizar la contraseña del usuario:
+
+``` powershell
+docker exec -it origenes-postgres psql -U postgres
+```
+
+Dentro de PostgreSQL:
+
+``` sql
+ALTER ROLE origenes_app WITH PASSWORD 'postgres';
+ALTER ROLE origenes_app CREATEDB;
+```
+
+Salir con `\\q` y volver a ejecutar:
+
+``` powershell
+npm run db:setup
+```
+
+------------------------------------------------------------------------
+
+**Nota de seguridad:** Los datos de conexión anteriores corresponden a
+la configuración local descrita para este proyecto. Para un entorno de
+producción, utiliza contraseñas diferentes y no publiques credenciales
+reales en el repositorio.
 
 ## Variables de entorno
 
