@@ -45,6 +45,10 @@ export default function MenuPage() {
     }, {}),
   ).sort(([a], [b]) => a.localeCompare(b));
 
+  // Categorías únicas (sin distinguir mayúsculas ni espacios) tomadas de los
+  // productos existentes, para el selector del formulario de producto.
+  const categorias = uniqueCategorias(platillos.data ?? []);
+
   return (
     <>
       <PageHeader
@@ -119,6 +123,7 @@ export default function MenuPage() {
           <PlatilloDetail
             id={selected === "nuevo" ? null : selected}
             canEdit={canEdit}
+            categorias={categorias}
             onSaved={() => {
               setSelected(null);
               platillos.reload();
@@ -135,7 +140,26 @@ export default function MenuPage() {
   );
 }
 
-function PlatilloDetail({ id, canEdit, onSaved, onCancel }) {
+// Normaliza una categoría para compararla: sin espacios extremos, espacios
+// internos colapsados y sin distinguir mayúsculas.
+function normalizeCategoria(value) {
+  return String(value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
+}
+
+function uniqueCategorias(productos) {
+  const seen = new Map();
+  for (const p of productos) {
+    const nombre = p.categoria?.trim();
+    if (!nombre) continue;
+    const key = normalizeCategoria(nombre);
+    if (!seen.has(key)) seen.set(key, nombre);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+const NUEVA_CATEGORIA = "__nueva__";
+
+function PlatilloDetail({ id, canEdit, categorias, onSaved, onCancel }) {
   const detail = useResource((signal) => getPlatillo(id, { signal }), id ? `platillo-${id}` : null);
   const insumos = useResource((signal) => listarInsumos({}, { signal }), canEdit ? "insumos" : null);
 
@@ -160,6 +184,7 @@ function PlatilloDetail({ id, canEdit, onSaved, onCancel }) {
       platillo={detail.data ?? null}
       insumos={insumos.data ?? []}
       insumosError={insumos.error}
+      categorias={categorias}
       onSaved={onSaved}
       onCancel={onCancel}
     />
@@ -186,8 +211,11 @@ function RecipeTable({ items }) {
   );
 }
 
-function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
+function PlatilloForm({ platillo, insumos, insumosError, categorias = [], onSaved, onCancel }) {
   const isNew = !platillo;
+  // true cuando se eligió «Crear nueva categoría»: el selector se oculta y
+  // se escribe el nombre en un campo de texto.
+  const [nuevaCategoria, setNuevaCategoria] = useState(false);
   const [form, setForm] = useState({
     nombre: platillo?.nombre ?? "",
     categoria: platillo?.categoria ?? "",
@@ -204,9 +232,36 @@ function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
 
   const unitOf = (insumoId) => insumos.find((i) => String(i.id) === insumoId)?.unidad ?? "";
 
+  // Validación en el cliente: la nueva categoría no puede repetir una existente.
+  const categoriaExistente = nuevaCategoria
+    ? categorias.find((c) => normalizeCategoria(c) === normalizeCategoria(form.categoria))
+    : undefined;
+  const categoriaDuplicada = Boolean(form.categoria.trim()) && Boolean(categoriaExistente);
+  const categoriaError = categoriaDuplicada
+    ? `La categoría «${categoriaExistente}» ya existe. Elegila de la lista o usá otro nombre.`
+    : errors.categoria;
+
+  function handleCategoriaSelect(e) {
+    if (e.target.value === NUEVA_CATEGORIA) {
+      setNuevaCategoria(true);
+      setForm((prev) => ({ ...prev, categoria: "" }));
+    } else {
+      setForm((prev) => ({ ...prev, categoria: e.target.value }));
+    }
+    setErrors((prev) => ({ ...prev, categoria: undefined }));
+  }
+
+  function usarCategoriaExistente() {
+    setNuevaCategoria(false);
+    setForm((prev) => ({ ...prev, categoria: "" }));
+    setErrors((prev) => ({ ...prev, categoria: undefined }));
+  }
+
   function validate() {
     const next = {};
     if (!form.nombre.trim()) next.nombre = "Ingresá el nombre.";
+    if (nuevaCategoria && !form.categoria.trim()) next.categoria = "Escribí el nombre de la nueva categoría.";
+    if (categoriaDuplicada) next.categoria = "La categoría ya existe.";
     if (!isValidAmount(form.precio)) next.precio = "Precio inválido (hasta 2 decimales).";
     receta.forEach((r, i) => {
       if (!r.insumoId) next[`receta.${i}.insumoId`] = "Elegí el insumo.";
@@ -221,7 +276,7 @@ function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || categoriaDuplicada) return;
     if (!validate()) {
       focusFirstInvalid(event.currentTarget);
       return;
@@ -231,7 +286,7 @@ function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
     const items = receta.map((r) => ({ insumoId: Number(r.insumoId), cantidad: r.cantidad.trim() }));
     const body = {
       nombre: form.nombre.trim(),
-      categoria: form.categoria.trim() || null,
+      categoria: form.categoria.trim().replace(/\s+/g, " ") || null,
       precio: String(form.precio).trim(),
       tipo: form.tipo,
       activo: form.activo,
@@ -263,7 +318,48 @@ function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
     <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Nombre" required className="sm:col-span-2" {...bind("nombre")} />
-        <TextField label="Categoría" {...bind("categoria")} />
+        <div className="grid content-start gap-2">
+          {/* Al elegir «Crear nueva» el selector se oculta y queda solo el campo de texto. */}
+          {!nuevaCategoria && (
+          <SelectField
+            label="Categoría"
+            value={form.categoria}
+            onChange={handleCategoriaSelect}
+            error={errors.categoria}
+          >
+            <option value="">Sin categoría</option>
+            {categorias.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+            {/* Conserva la categoría actual si no está entre las listadas. */}
+            {form.categoria && !categorias.includes(form.categoria) && (
+              <option value={form.categoria}>{form.categoria}</option>
+            )}
+            <option value={NUEVA_CATEGORIA}>+ Crear nueva categoría…</option>
+          </SelectField>
+          )}
+          {nuevaCategoria && (
+            <>
+              <TextField
+                label="Nueva categoría"
+                required
+                autoFocus
+                value={form.categoria}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm((prev) => ({ ...prev, categoria: value }));
+                  setErrors((prev) => ({ ...prev, categoria: undefined }));
+                }}
+                error={categoriaError}
+              />
+              <Button variant="link" className="justify-self-start text-sm" onClick={usarCategoriaExistente}>
+                Usar una categoría existente
+              </Button>
+            </>
+          )}
+        </div>
         <TextField label="Precio con IVA (US$)" required inputMode="decimal" {...bind("precio")} />
         <SelectField label="Tipo" {...bind("tipo")}>
           <option value="ELABORADO">Elaborado (descuenta receta)</option>
@@ -321,7 +417,16 @@ function PlatilloForm({ platillo, insumos, insumosError, onSaved, onCancel }) {
       </fieldset>
 
       {formError && <Alert tone="error">{formError}</Alert>}
-      <FormActions onCancel={onCancel} busy={busy} />
+      {/* Mismo pie que FormActions, pero «Guardar» queda bloqueado mientras la
+          nueva categoría repita una existente. */}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel} disabled={busy}>
+          Cancelar
+        </Button>
+        <Button type="submit" variant="primary" disabled={busy || categoriaDuplicada}>
+          {busy ? "Guardando…" : "Guardar"}
+        </Button>
+      </div>
     </form>
   );
 }
